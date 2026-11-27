@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PikPak 文件夹清理</title>
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--line:#262a33;--fg:#e6e8ec;--muted:#8b93a3;--acc:#4da3ff;--danger:#e5484d;--sel:#1d3b5f;--pv:#17304d;--ok:#3dd68c}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif;display:flex;flex-direction:column;overflow:hidden;user-select:none}
+input,button{font:inherit;color:inherit}
+input[type=search]{user-select:text;background:#0b0d11;border:1px solid var(--line);border-radius:8px;padding:7px 12px;width:300px;max-width:100%;outline:none}
+input[type=search]:focus{border-color:var(--acc)}
+button{background:#232833;border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+button.ghost{background:transparent;color:var(--muted)}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-direction:column;gap:8px}
+.row1,.row2{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.row1 nav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.row1 nav a{color:var(--acc);text-decoration:none}
+.row1 nav .sep{color:var(--muted)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.hint{font-size:12px;margin-left:auto}
+.chips{display:flex;gap:6px;align-items:center;font-size:13px}
+.chips button{padding:4px 10px;font-size:13px}
+.tabs{display:flex;gap:4px;background:#0b0d11;border:1px solid var(--line);border-radius:8px;padding:3px}
+.tabs button{background:transparent;border:0;color:var(--muted);padding:5px 12px}
+.tabs button.on{background:#232833;color:var(--fg)}
+.hidden{display:none !important}
+main{flex:1;overflow:auto;position:relative}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+thead th{position:sticky;top:0;z-index:2;background:var(--panel);text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
+thead th.c{cursor:default}
+th.c,td.c{width:40px;text-align:center;padding-left:14px}
+th.n,td.n{width:120px;text-align:right;font-variant-numeric:tabular-nums}
+th.name{width:auto}
+td.name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:16px}
+tbody tr.row td{height:40px;border-bottom:1px solid var(--line);padding-left:10px;cursor:default}
+tr.row.sel{background:var(--sel)}
+tr.row.pv{background:var(--pv)}
+tr.row.sel.pv{background:#28507f}
+.exp{display:inline-block;width:20px;color:var(--muted);cursor:pointer;transition:transform .1s}
+.exp.open{transform:rotate(90deg)}
+tr.peekrow td{background:#11141a;border-bottom:1px solid var(--line)}
+td.peek{padding:8px 14px 10px 44px;white-space:normal}
+td.peek ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:4px 20px}
+td.peek li{display:flex;gap:8px;align-items:baseline;min-width:0}
+td.peek li span:not(.sz){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k{flex:none;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.sz{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
+.empty{color:var(--muted)}
+footer{background:var(--panel);border-top:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sum b{color:var(--acc)}
+.actions{display:flex;gap:8px}
+#del{min-width:190px}
+#marquee{position:fixed;display:none;border:1px solid var(--acc);background:rgba(77,163,255,.18);pointer-events:none;z-index:20}
+body.dragging{cursor:crosshair}
+#modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.65);z-index:30}
+#modal.show{display:flex}
+.box{width:min(760px,94vw);max-height:88vh;display:flex;flex-direction:column;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+.box h3{margin:0}
+.box p{margin:0}
+.box ol{margin:0;padding:4px 0 4px 30px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#0b0d11;flex:1;min-height:120px}
+.box li{padding:3px 0;display:flex;justify-content:space-between;gap:16px}
+.box li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.progress{height:6px;background:#0b0d11;border-radius:3px;overflow:hidden}
+#bar{height:100%;width:0;background:var(--acc);transition:width .2s}
+.btns{display:flex;justify-content:flex-end;gap:8px}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%) translateY(20px);background:#232833;border:1px solid var(--line);border-radius:10px;padding:10px 16px;opacity:0;pointer-events:none;transition:all .2s;z-index:40;max-width:90vw}
+#toast.show{opacity:1;transform:translateX(-50%)}
+</style>
+</head>
+<body>
+<header>
+  <div class="row1">
+    <nav id="crumb"></nav>
+    <div class="tabs"><button id="tab-folder" data-mode="folder" class="on">文件夹</button><button id="tab-file" data-mode="file">散文件</button></div>
+    <span class="muted" id="stamp"></span>
+    <button id="quit" class="ghost">退出工具</button>
+  </div>
+  <div class="row2">
+    <input id="q" type="search" placeholder="搜索名称或路径…">
+    <span class="chips">快选
+      <button data-max="104857600">&lt;100MB</button>
+      <button data-max="1073741824">&lt;1GB</button>
+      <button data-min="10737418240">&gt;10GB</button>
+    </span>
+    <span class="muted hint">单击选中 · 拖拽框选 · Shift 连选 · 双击进入文件夹 · Ctrl+A 全选</span>
+  </div>
+</header>
+<main id="main">
+  <table>
+    <thead><tr id="head"></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<footer>
+  <div id="sum" class="sum">未选择任何文件夹</div>
+  <div class="actions">
+    <button id="selectView">全选筛选结果</button>
+    <button id="clearSel">取消选择</button>
+    <button id="del" class="danger" disabled>移入回收站</button>
+  </div>
+</footer>
+<div id="marquee"></div>
+<div id="modal"><div class="box">
+  <h3 id="mtitle">确认移入回收站</h3>
+  <p id="mtext"></p>
+  <ol id="mlist"></ol>
+  <div class="progress hidden" id="mprog"><div id="bar"></div></div>
+  <p id="mstatus" class="muted"></p>
+  <p id="mcurrent" class="muted small"></p>
+  <div class="btns"><button id="mcancel">取消</button><button id="mok" class="danger">确认移入回收站</button><button id="mclose" class="hidden">关闭</button></div>
+</div></div>
+<div id="toast"></div>
+<script>
+const TOKEN = new URLSearchParams(location.search).get('t') || '';
+const $ = (s) => document.querySelector(s);
+const rowsEl = $('#rows'), marqueeEl = $('#marquee'), mainEl = $('#main'), headEl = $('#head');
+const TEXT_KEYS = ['name', 'ext', 'created_time'];
+const COLUMNS = {
+  folder: [{ key: 'name', label: '文件夹', cls: 'name' }, { key: 'size', label: '大小' }, { key: 'count', label: '文件数' }, { key: 'subfolders', label: '子文件夹' }],
+  file: [{ key: 'name', label: '文件名', cls: 'name' }, { key: 'size', label: '大小' }, { key: 'ext', label: '类型' }, { key: 'created_time', label: '添加时间' }],
+};
+let parent = '', mode = 'folder', levelData = { folders: [], files: [] }, items = [], view = [], byId = new Map();
+let selected = new Set(), anchor = -1, sortKey = 'size', sortDir = -1, query = '';
+let crumb = [{ id: '', name: '根目录' }];
+let openPeeks = new Set(), peekCache = new Map();
+let drag = null, edge = 0, scrolling = false, busy = false, jobSeq = 0, lastClick = { id: '', time: 0 }, toastTimer = 0;
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const human = (n) => { const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i ? n.toFixed(2) : Math.round(n)) + ' ' + u[i]; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const unit = () => (mode === 'folder' ? '个文件夹' : '个文件');
+
+async function api(path, opts = {}) {
+  const init = Object.assign({}, opts, { headers: Object.assign({ 'Content-Type': 'application/json', 'X-Token': TOKEN }, opts.headers || {}) });
+  const res = await fetch(path, init);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+  return body;
+}
+
+function toast(msg, ms = 3500) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+async function loadLevel() {
+  $('#stamp').textContent = '加载中…';
+  try {
+    const d = await api('/api/nav?parent=' + encodeURIComponent(parent));
+    levelData = { folders: d.folders, files: d.files };
+    items = levelData[mode === 'folder' ? 'folders' : 'files'];
+    byId = new Map(items.map((x) => [x.id, x]));
+    crumb = d.crumb;
+    anchor = -1; openPeeks.clear(); peekCache.clear(); mainEl.scrollTop = 0;
+    selected = new Set();
+    remember();
+    renderCrumb(); renderTabs(); applyView();
+  } catch (e) {
+    $('#stamp').textContent = ''; toast('加载失败：' + e.message, 8000); updateSummary();
+  }
+}
+
+function renderCrumb() {
+  $('#crumb').innerHTML = crumb.map((c, i) => i === crumb.length - 1 ? `<b>${esc(c.name)}</b>` : `<a href="#" data-i="${i}">${esc(c.name)}</a>`).join('<span class="sep">›</span>');
+}
+
+function renderTabs() {
+  const f = levelData.folders, e = levelData.files;
+  const fs = f.reduce((a, x) => a + x.size, 0), es = e.reduce((a, x) => a + x.size, 0);
+  $('#tab-folder').innerHTML = `文件夹 <b>${f.length.toLocaleString()}</b>`;
+  $('#tab-file').innerHTML = `散文件 <b>${e.length.toLocaleString()}</b>`;
+  $('#stamp').textContent = mode === 'folder'
+    ? `共 ${human(fs)}` + (e.length ? ` · 本层另有 ${e.length.toLocaleString()} 个散文件（${human(es)}）` : '')
+    : `共 ${human(es)} · 本层有 ${f.length.toLocaleString()} 个文件夹（${human(fs)}）`;
+}
+
+function renderHead() {
+  headEl.innerHTML = '<th class="c"><input type="checkbox" id="all"></th>' + COLUMNS[mode].map((c) =>
+    `<th class="${c.cls || 'n'}" data-sort="${c.key}">${c.label}${c.key === sortKey ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('');
+  $('#all').addEventListener('change', (ev) => {
+    const ids = view.map((x) => x.id);
+    setSel(ev.target.checked ? new Set([...selected, ...ids]) : new Set([...selected].filter((id) => !ids.includes(id))));
+  });
+}
+
+function remember() {
+  try { localStorage.setItem('pikpak.parent', parent); localStorage.setItem('pikpak.mode', mode); } catch (e) {}
+}
+
+function setMode(m) {
+  if (mode === m) return;
+  mode = m; items = levelData[m === 'folder' ? 'folders' : 'files'];
+  sortKey = 'size'; sortDir = -1; anchor = -1; openPeeks.clear(); selected = new Set(); byId = new Map(items.map((x) => [x.id, x]));
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  remember();
+  renderHead(); renderTabs(); applyView();
+}
+
+document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.mode); });
+
+function applyView() {
+  const q = query.trim().toLowerCase();
+  view = items.filter((x) => !q || x.name.toLowerCase().includes(q) || x.path.toLowerCase().includes(q));
+  view.sort((a, b) => (TEXT_KEYS.includes(sortKey) ? String(a[sortKey]).localeCompare(String(b[sortKey])) : a[sortKey] - b[sortKey]) * sortDir);
+  render();
+}
+
+function rowHtml(x, i) {
+  const on = selected.has(x.id), folder = mode === 'folder';
+  const cells = COLUMNS[mode].map((c) => {
+    if (c.key === 'name') return `<td class="name" title="${esc(x.path)}">${folder ? `<span class="exp${openPeeks.has(x.id) ? ' open' : ''}" data-peek="${esc(x.id)}">▸</span>` : ''}<span class="nm">${esc(x.name)}</span></td>`;
+    if (c.key === 'size') return `<td class="n">${human(x.size)}</td>`;
+    if (c.key === 'ext') return `<td class="n"><span class="k">${esc(x.ext || '文件')}</span></td>`;
+    if (c.key === 'created_time') return `<td class="n muted">${esc(String(x.created_time || '').slice(0, 10))}</td>`;
+    return `<td class="n">${x[c.key].toLocaleString()}</td>`;
+  }).join('');
+  const html = `<tr class="row${on ? ' sel' : ''}" data-id="${esc(x.id)}" data-i="${i}"><td class="c"><input type="checkbox"${on ? ' checked' : ''}></td>${cells}</tr>`;
+  return folder && openPeeks.has(x.id) ? html + peekHtml(x) : html;
+}
+
+function peekHtml(x) {
+  const p = peekCache.get(x.id);
+  if (!p) return '<tr class="peekrow"><td></td><td colspan="4" class="peek">加载中…</td></tr>';
+  if (!p.items.length) return '<tr class="peekrow"><td></td><td colspan="4" class="peek empty">空文件夹</td></tr>';
+  const more = p.total > p.items.length ? `<li class="muted">… 共 ${p.total.toLocaleString()} 项</li>` : '';
+  return `<tr class="peekrow"><td></td><td colspan="4" class="peek"><ul>${p.items.map((it) => `<li><span class="k">${it.kind === 'folder' ? '目录' : '文件'}</span><span title="${esc(it.name)}">${esc(it.name)}</span><span class="sz">${human(it.size)}</span></li>`).join('')}${more}</ul></td></tr>`;
+}
+
+function render() {
+  rowsEl.innerHTML = view.length ? view.map(rowHtml).join('') : `<tr><td colspan="5" class="empty" style="padding:30px;text-align:center">${query ? '没有匹配的结果' : (mode === 'folder' ? '这一层没有文件夹' : '这一层没有散文件')}</td></tr>`;
+  updateSummary();
+}
+
+function updateSummary() {
+  let size = 0;
+  selected.forEach((id) => { const x = byId.get(id); if (x) size += x.size; });
+  $('#sum').innerHTML = selected.size ? `已选 <b>${selected.size.toLocaleString()}</b> ${unit()} · 共 <b>${human(size)}</b>` : `未选择任何${mode === 'folder' ? '文件夹' : '文件'}`;
+  $('#del').disabled = !selected.size || busy;
+  $('#del').textContent = selected.size ? `移入回收站（${selected.size.toLocaleString()}）` : '移入回收站';
+  const some = view.some((x) => selected.has(x.id));
+  const all = view.length > 0 && view.every((x) => selected.has(x.id));
+  const box = $('#all');
+  if (box) { box.checked = all; box.indeterminate = !all && some; }
+}
+
+function setSel(next) { selected = next; render(); }
+function rangeSet(a, b) { const s = new Set(); for (let i = Math.min(a, b); i <= Math.max(a, b); i++) s.add(view[i].id); return s; }
+
+function marqueeRange(x1, y1, x2, y2) {
+  const s = new Set(), box = mainEl.getBoundingClientRect();
+  const top = Math.max(y1, box.top), bottom = Math.min(y2, box.bottom);
+  for (const tr of rowsEl.children) {
+    if (!tr.classList.contains('row')) continue;
+    const r = tr.getBoundingClientRect();
+    if (r.bottom > top && r.top < bottom && r.right > x1 && r.left < x2) s.add(tr.dataset.id);
+  }
+  return s;
+}
+
+function rowUnder(y) {
+  const box = mainEl.getBoundingClientRect(), yy = Math.min(Math.max(y, box.top), box.bottom - 1);
+  let last = null;
+  for (const tr of rowsEl.children) {
+    if (!tr.classList.contains('row')) continue;
+    last = tr;
+    if (tr.getBoundingClientRect().bottom > yy) return tr;
+  }
+  return last;
+}
+
+function updateDrag() {
+  if (drag.tr) {
+    const tr = rowUnder(drag.y2);
+    drag.range = tr ? rangeSet(drag.idx, +tr.dataset.i) : new Set();
+    return;
+  }
+  const x1 = Math.min(drag.x, drag.x2), y1 = Math.min(drag.y, drag.y2);
+  Object.assign(marqueeEl.style, { display: 'block', left: x1 + 'px', top: y1 + 'px', width: Math.abs(drag.x2 - drag.x) + 'px', height: Math.abs(drag.y2 - drag.y) + 'px' });
+  drag.range = marqueeRange(x1, y1, Math.max(drag.x, drag.x2), Math.max(drag.y, drag.y2));
+}
+
+function autoScroll() {
+  if (!drag || !edge) { scrolling = false; return; }
+  mainEl.scrollTop += edge;
+  updateDrag();
+  paintPreview(drag.range);
+  requestAnimationFrame(autoScroll);
+}
+
+function paintPreview(range) {
+  for (const tr of rowsEl.children) if (tr.classList.contains('row')) tr.classList.toggle('pv', range.has(tr.dataset.id));
+}
+function clearPreview() { rowsEl.querySelectorAll('.pv').forEach((tr) => tr.classList.remove('pv')); }
+
+function clickSelect(i) {
+  const id = view[i].id, next = new Set(selected);
+  if (next.has(id)) next.delete(id); else next.add(id);
+  anchor = i; setSel(next);
+}
+
+function openFolder(id) {
+  if (mode !== 'folder') return;
+  const x = byId.get(id); if (!x) return;
+  crumb.push({ id, name: x.name }); parent = id; remember(); loadLevel();
+}
+
+$('#crumb').addEventListener('click', (e) => {
+  const a = e.target.closest('a'); if (!a) return;
+  e.preventDefault(); parent = crumb[+a.dataset.i].id; remember(); loadLevel();
+});
+
+mainEl.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || e.target.closest('thead,input,.exp')) return;
+  const tr = e.target.closest('tr.row');
+  drag = { x: e.clientX, y: e.clientY, x2: e.clientX, y2: e.clientY, tr, idx: tr ? +tr.dataset.i : -1, moved: false, additive: e.ctrlKey || e.metaKey, base: null, range: new Set() };
+  e.preventDefault();
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (!drag.moved) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+    drag.moved = true; drag.base = drag.additive ? new Set(selected) : new Set(); document.body.classList.add('dragging');
+  }
+  e.preventDefault();
+  drag.x2 = e.clientX; drag.y2 = e.clientY;
+  const box = mainEl.getBoundingClientRect(), was = edge;
+  edge = e.clientY > box.bottom - 48 ? 16 : (e.clientY < box.top + 48 ? -16 : 0);
+  if (edge && !was && !scrolling) { scrolling = true; requestAnimationFrame(autoScroll); }
+  updateDrag();
+  paintPreview(drag.range);
+});
+
+function endDrag(e, cancelled) {
+  if (!drag) return;
+  const d = drag; drag = null; edge = 0;
+  marqueeEl.style.display = 'none'; document.body.classList.remove('dragging'); clearPreview();
+  if (cancelled) return;
+  if (d.moved) {
+    setSel(d.additive ? new Set([...d.base, ...d.range]) : d.range);
+    if (d.tr) anchor = d.idx;
+    return;
+  }
+  if (!d.tr) return;
+  const id = d.tr.dataset.id, now = performance.now();
+  if (lastClick.id === id && now - lastClick.time < 350) { lastClick = { id: '', time: 0 }; openFolder(id); return; }
+  lastClick = { id, time: now };
+  if (e.shiftKey && anchor >= 0) { setSel(rangeSet(anchor, d.idx)); return; }
+  clickSelect(d.idx);
+}
+
+window.addEventListener('pointerup', (e) => endDrag(e, false));
+window.addEventListener('pointercancel', (e) => endDrag(e, true));
+
+rowsEl.addEventListener('change', (e) => {
+  const tr = e.target.closest('tr.row'); if (!tr || e.target.tagName !== 'INPUT') return;
+  const i = +tr.dataset.i, next = new Set(selected), id = view[i].id;
+  if (e.target.checked) next.add(id); else next.delete(id);
+  anchor = i; setSel(next);
+});
+
+rowsEl.addEventListener('click', async (e) => {
+  const exp = e.target.closest('.exp'); if (!exp) return;
+  e.stopPropagation();
+  const id = exp.dataset.peek;
+  if (openPeeks.has(id)) openPeeks.delete(id);
+  else {
+    openPeeks.add(id);
+    if (!peekCache.has(id)) {
+      render();
+      try { peekCache.set(id, await api('/api/peek?id=' + encodeURIComponent(id))); } catch (err) { peekCache.set(id, { items: [], total: 0 }); }
+    }
+  }
+  render();
+});
+
+document.querySelector('thead').addEventListener('click', (e) => {
+  const th = e.target.closest('th[data-sort]'); if (!th) return;
+  const key = th.dataset.sort;
+  if (sortKey === key) sortDir = -sortDir; else { sortKey = key; sortDir = TEXT_KEYS.includes(key) ? 1 : -1; }
+  renderHead(); applyView();
+});
+
+$('#q').addEventListener('input', (e) => { query = e.target.value; applyView(); });
+
+document.querySelector('.chips').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const max = +(b.dataset.max || Infinity), min = +(b.dataset.min || 0), next = new Set(selected);
+  view.forEach((x) => { if (x.size < max && x.size >= min) next.add(x.id); });
+  setSel(next);
+});
+
+$('#selectView').addEventListener('click', () => setSel(new Set([...selected, ...view.map((x) => x.id)])));
+$('#clearSel').addEventListener('click', () => { setSel(new Set()); if ($('#modal').classList.contains('show')) closeModal(); });
+
+function setProgress(ratio) {
+  $('#bar').style.width = (Math.min(1, Math.max(0, ratio)) * 100).toFixed(1) + '%';
+  $('#bar').style.background = ratio >= 1 ? 'var(--ok)' : 'var(--acc)';
+}
+
+function setModalState(state) {
+  busy = state === 'running';
+  $('#mcancel').classList.toggle('hidden', state !== 'confirm');
+  $('#mok').classList.toggle('hidden', state !== 'confirm');
+  $('#mclose').classList.toggle('hidden', state === 'confirm');
+  $('#mclose').disabled = busy;
+  $('#mprog').classList.toggle('hidden', !busy);
+  updateSummary();
+}
+
+function closeModal() { if (busy) return; $('#modal').classList.remove('show'); }
+
+function showConfirm() {
+  $('#mtitle').textContent = '确认移入回收站';
+  $('#mstatus').textContent = ''; $('#mcurrent').textContent = '';
+  $('#mlist').classList.remove('hidden');
+  setProgress(0);
+  setModalState('confirm');
+  $('#modal').classList.add('show');
+}
+
+$('#del').addEventListener('click', () => {
+  if (!selected.size || busy) return;
+  const list = [...selected].map((id) => byId.get(id)).filter(Boolean), size = list.reduce((a, x) => a + x.size, 0);
+  $('#mtext').textContent = mode === 'folder'
+    ? `将把 ${list.length.toLocaleString()} 个文件夹（含其中的全部内容，共 ${human(size)}）移入 PikPak 回收站。空间要在清空回收站后才会释放。`
+    : `将把 ${list.length.toLocaleString()} 个文件（共 ${human(size)}）移入 PikPak 回收站。空间要在清空回收站后才会释放。`;
+  $('#mlist').innerHTML = list.map((x) => `<li title="${esc(x.path)}"><span>${esc(x.name)}</span><span class="sz">${human(x.size)}</span></li>`).join('');
+  showConfirm();
+});
+
+$('#mcancel').addEventListener('click', closeModal);
+$('#mclose').addEventListener('click', closeModal);
+
+$('#mok').addEventListener('click', async () => {
+  if (busy) return;
+  const ids = [...selected], kind = mode;
+  setModalState('running');
+  try {
+    const job = await api('/api/trash', { method: 'POST', body: JSON.stringify({ ids, kind }) });
+    $('#mlist').classList.add('hidden');
+    $('#mtitle').textContent = '正在移入回收站';
+    $('#mstatus').textContent = '正在启动…'; $('#mcurrent').textContent = ''; setProgress(0);
+    $('#toast').classList.remove('show');
+    watchJob(job.id);
+  } catch (err) {
+    setModalState('confirm');
+    $('#mprog').classList.add('hidden');
+    toast('无法开始删除：' + err.message, 10000);
+  }
+});
+
+function showProgress(j) {
+  setProgress((j.checked + j.trashed + j.skipped) / (2 * Math.max(1, j.total)));
+  $('#mstatus').textContent = `${j.phase === 'trash' ? '正在移入回收站' : '正在逐个核对'}：${j.checked}/${j.total} · 已移入 ${j.trashed} · 跳过 ${j.skipped}（任务在后台执行，刷新页面也不会中断）`;
+  $('#mcurrent').textContent = j.current ? '当前：' + j.current : '';
+}
+
+async function watchJob(id) {
+  const my = ++jobSeq;
+  let failures = 0;
+  for (;;) {
+    let j;
+    try { j = (await api('/api/job')).job; failures = 0; } catch (err) { if (++failures > 20) { finishJob(null); return; } await sleep(1500); continue; }
+    if (my !== jobSeq) return;
+    if (!j) { finishJob(null); return; }
+    if (j.state === 'running') id = j.id;
+    showProgress(j);
+    if (j.state === 'done') { finishJob(j); return; }
+    await sleep(500);
+  }
+}
+
+async function finishJob(j) {
+  setModalState('done');
+  if (!j) { $('#mtitle').textContent = '连接中断'; $('#mstatus').textContent = '读取不到任务状态，请刷新页面确认结果。'; toast('读取不到任务状态，请刷新页面确认结果', 10000); return; }
+  $('#mcurrent').textContent = '';
+  $('#mtitle').textContent = j.error ? '任务中断' : '完成';
+  const left = j.total - j.trashed - j.skipped;
+  $('#mstatus').textContent = `已移入回收站 ${j.trashed} 项，跳过 ${j.skipped} 项` + (j.error || left > 0 ? `，未处理 ${Math.max(0, left)} 项` : '') + (j.error ? `。原因：${j.error}` : '。');
+  $('#mlist').classList.toggle('hidden', !j.failed.length);
+  $('#mlist').innerHTML = j.failed.map((f) => `<li title="${esc(f.reason)}"><span>${esc(f.name)}</span><span class="sz">${esc(f.reason)}</span></li>`).join('');
+  toast(`已移入回收站 ${j.trashed} 项` + (j.skipped ? `，跳过 ${j.skipped} 项` : '') + (j.error ? '，任务中断' : ''), j.error ? 15000 : 6000);
+  await loadLevel();
+  if (!j.failed.length && !j.error) setTimeout(() => { if (!busy) $('#modal').classList.remove('show'); }, 900);
+}
+
+$('#quit').addEventListener('click', async () => {
+  if (busy) { toast('删除任务执行中，请等它完成'); return; }
+  if (!confirm('退出工具？退出后本页面失效，需要时运行  python pikpak_dedup.py ui  重新打开。')) return;
+  try { await api('/api/shutdown', { method: 'POST', body: '{}' }); } catch (err) {}
+  document.body.innerHTML = '<p style="padding:40px;font:16px system-ui">工具已关闭，可以关闭此页面。</p>';
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.id === 'q') return;
+  if (e.key === 'Escape') { if ($('#modal').classList.contains('show')) closeModal(); else setSel(new Set()); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(new Set([...selected, ...view.map((x) => x.id)])); }
+});
+
+try {
+  parent = localStorage.getItem('pikpak.parent') || '';
+  if (localStorage.getItem('pikpak.mode') === 'file') mode = 'file';
+} catch (e) {}
+document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+renderHead();
+loadLevel();
+api('/api/job').then((r) => {
+  if (r.job && r.job.state === 'running') {
+    $('#mtitle').textContent = '正在移入回收站';
+    $('#mtext').textContent = '有一个删除任务正在后台执行，下面是它的进度。';
+    $('#mstatus').textContent = '正在读取进度…';
+    $('#mlist').classList.add('hidden');
+    setModalState('running');
+    $('#modal').classList.add('show');
+    watchJob(r.job.id);
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>
