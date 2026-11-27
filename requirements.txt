@@ -1,1 +1,2 @@
 PikPakAPI>=0.1.11
+httpx>=0.24.1

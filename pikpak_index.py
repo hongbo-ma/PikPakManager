@@ -1,7 +1,20 @@
 import csv
+import re
 from collections import defaultdict
 
-from pikpak_dedup import DATA_DIR, FOLDERS_FILE, ROOT, TRASHED_FILE, TRASHED_FOLDERS_FILE, load_jsonl
+from pikpak_dedup import DATA_DIR, FOLDERS_FILE, RENAMED_FILE, ROOT, TRASHED_FILE, TRASHED_FOLDERS_FILE, load_jsonl
+
+COPY_SUFFIX = re.compile(r"[(（\[]\d+[)）\]]")
+UNIT_NOISE = re.compile(r"[\s\-_—–·.。,，、@＠!！?？=+【】\[\]()（）<>《》「」『\"]+")
+
+
+def unit_name(name):
+    name = (name or "").lower()
+    while True:
+        stripped = COPY_SUFFIX.sub("", name).strip()
+        if stripped == name:
+            return UNIT_NOISE.sub("", name)
+        name = stripped
 
 
 class Index:
@@ -11,13 +24,20 @@ class Index:
     def reload(self):
         self.trashed_files = {r["id"] for r in load_jsonl(TRASHED_FILE) if r.get("id")}
         self.trashed_folders = {r["id"] for r in load_jsonl(TRASHED_FOLDERS_FILE) if r.get("id")}
+        renamed = {r["id"]: r["new"] for r in load_jsonl(RENAMED_FILE) if r.get("id") and r.get("new")}
+        all_files = load_jsonl(DATA_DIR / "files.jsonl")
+        for f in all_files:
+            if f.get("id") in renamed:
+                f["name"] = renamed[f["id"]]
+        folder_rows = load_jsonl(FOLDERS_FILE)
+        self.hash_spread = self._spread(all_files, {f["id"]: f for f in folder_rows if f.get("id")})
         self.folders = {}
-        for f in load_jsonl(FOLDERS_FILE):
+        for f in folder_rows:
             if f.get("id") and f["id"] not in self.trashed_folders:
-                self.folders[f["id"]] = {"id": f["id"], "name": f.get("name", ""), "parent_id": f.get("parent_id") or ROOT}
+                self.folders[f["id"]] = {"id": f["id"], "name": renamed.get(f["id"], f.get("name", "")), "parent_id": f.get("parent_id") or ROOT}
         self.files_by_parent = defaultdict(list)
         self.file_by_id = {}
-        for f in load_jsonl(DATA_DIR / "files.jsonl"):
+        for f in all_files:
             if not f.get("id") or f["id"] in self.trashed_files or "folder" in (f.get("kind") or ""):
                 continue
             self.files_by_parent[f.get("parent_id") or ROOT].append(f)
@@ -133,6 +153,60 @@ class Index:
         out = [self.file_info(f) for f in self.files_by_parent.get(parent_id, ())]
         out.sort(key=lambda x: (-x["size"], x["name"]))
         return out
+
+    def copies_of(self, f):
+        return self.hash_spread.get(f.get("hash"), 0) or 1
+
+    spread_of = copies_of
+
+    def _spread(self, files, full):
+        units, cache = defaultdict(set), {}
+
+        def unit_of(parent_id, file_name):
+            if parent_id in cache:
+                return cache[parent_id]
+            cur, seen = parent_id or ROOT, set()
+            while cur in full and cur not in seen:
+                seen.add(cur)
+                rec = full[cur]
+                parent = rec.get("parent_id") or ROOT
+                if parent == ROOT:
+                    return "@loose:" + unit_name(file_name)
+                if (full.get(parent, {}).get("parent_id") or ROOT) == ROOT:
+                    cache[parent_id] = unit_name(rec.get("name", ""))
+                    return cache[parent_id]
+                cur = parent
+            return "@other"
+
+        for f in files:
+            if f.get("hash"):
+                units[f["hash"]].add(unit_of(f.get("parent_id"), f.get("name", "")))
+        return {h: len(u) for h, u in units.items()}
+
+    def iter_files(self, fid):
+        stack = [fid]
+        while stack:
+            cur = stack.pop()
+            yield from self.files_by_parent.get(cur, ())
+            stack.extend(self.children.get(cur, ()))
+
+    def rename(self, kind, fid, new_name):
+        if kind == "file":
+            if fid in self.file_by_id:
+                self.file_by_id[fid]["name"] = new_name
+        elif fid in self.folders:
+            self.folders[fid]["name"] = new_name
+            self._paths = {ROOT: ""}
+
+    def name_taken(self, kind, fid, new_name):
+        rec = self.file_by_id.get(fid) if kind == "file" else self.folders.get(fid)
+        if rec is None:
+            return False
+        target = new_name.casefold()
+        parent = rec.get("parent_id") or ROOT
+        if any(other != fid and self.folders[other]["name"].casefold() == target for other in self.children.get(parent, ())):
+            return True
+        return any(f["id"] != fid and f.get("name", "").casefold() == target for f in self.files_by_parent.get(parent, ()))
 
     def _chain(self, parent_id):
         chain, cur, seen = [], parent_id, set()

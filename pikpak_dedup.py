@@ -27,6 +27,7 @@ CSV_FILE = DATA_DIR / "duplicates.csv"
 TRASHED_FILE = DATA_DIR / "trashed.jsonl"
 TRASHED_FOLDERS_FILE = DATA_DIR / "trashed_folders.jsonl"
 RESTORED_FILE = DATA_DIR / "restored.jsonl"
+RENAMED_FILE = DATA_DIR / "renamed.jsonl"
 ROOT = ""
 PAGE_SIZE = 100
 BATCH = 100
